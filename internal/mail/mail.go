@@ -29,6 +29,7 @@ type Part struct {
 	body   []byte
 	Parts  []*Part // a multipart's parts, or a message/rfc822's one message
 	multi  bool
+	raw    []byte // a message/* part's message as it came
 	// deftype is the type without a Content-Type header: message/rfc822 in a multipart/digest, else text/plain
 	deftype string
 }
@@ -190,8 +191,14 @@ func (p *Part) IsAttachment() bool { return p.Disposition() == "attachment" }
 // IsMultipart is is_multipart(): multipart and message/rfc822 parts.
 func (p *Part) IsMultipart() bool { return p.multi }
 
-// Raw is the part's body as it came.
-func (p *Part) Raw() []byte { return p.body }
+// Raw is the part's body as it came; for a message/* part its message (headers and body) as it came, which is not
+// what Python's as_bytes() writes (that refolds long headers and ends lines with \n).
+func (p *Part) Raw() []byte {
+	if p.raw != nil {
+		return p.raw
+	}
+	return p.body
+}
 
 // Payload is get_payload(decode=True): the body without its transfer encoding; nil for a multipart.
 func (p *Part) Payload() []byte {

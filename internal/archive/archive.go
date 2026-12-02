@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,7 +92,7 @@ func Decode(raw []byte, fallback int64) (subject, sender string, ts int64, text 
 		}
 		text = t
 		if body.ContentType() == "text/html" {
-			text = html.UnescapeString(tags.ReplaceAllString(text, " "))
+			text = pytext.Unescape(tags.ReplaceAllString(text, " "))
 		}
 	}
 	var files strings.Builder

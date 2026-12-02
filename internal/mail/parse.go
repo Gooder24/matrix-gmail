@@ -42,6 +42,9 @@ type feed struct {
 	lines [][]byte
 	back  [][]byte // put back; the last put back is read first
 	eofs  []func([]byte) bool
+	// taken are the lines read while a message/* part's message is read (recording > 0), for its bytes
+	taken     [][]byte
+	recording int
 }
 
 // readline gives the next line, or nil at the end (also where an end test matches; that line stays).
@@ -64,12 +67,18 @@ func (f *feed) readline() []byte {
 	} else {
 		f.lines = f.lines[1:]
 	}
+	if f.recording > 0 {
+		f.taken = append(f.taken, line)
+	}
 	return line
 }
 
 func (f *feed) unread(line []byte) {
 	if line != nil {
 		f.back = append(f.back, line)
+		if n := len(f.taken); f.recording > 0 && n > 0 {
+			f.taken = f.taken[:n-1]
+		}
 	}
 }
 
@@ -129,7 +138,13 @@ func (f *feed) parse(digest bool) *Part {
 		}
 	case main == "message":
 		p.multi = true
+		f.recording++
+		start := len(f.taken)
 		p.Parts = []*Part{f.parse(false)}
+		p.raw = bytes.Join(f.taken[start:], nil)
+		if f.recording--; f.recording == 0 {
+			f.taken = nil
+		}
 	case main == "multipart":
 		p.multipart(f, sub == "digest")
 	default:
@@ -235,6 +250,8 @@ func (p *Part) multipart(f *feed, digest bool) {
 		part := f.parse(digest)
 		if m, _ := part.mainSub(); m != "multipart" && !part.multi {
 			part.body = trimEOL(part.body) // its last line break belongs to the boundary
+		} else if m == "message" {
+			part.raw = trimEOL(part.raw)
 		}
 		f.eofs = f.eofs[:len(f.eofs)-1]
 		p.Parts = append(p.Parts, part)

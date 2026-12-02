@@ -10,12 +10,13 @@
 package codes
 
 import (
-	"html"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/dlclark/regexp2"
+
+	"github.com/Gooder24/matrix-gmail/internal/pytext"
 )
 
 func re(pattern string, opts regexp2.RegexOptions) *regexp2.Regexp {
@@ -116,7 +117,7 @@ func Plain(text string) string {
 		text = out
 	}
 	text = replace(breaks, text, "\n")
-	text = html.UnescapeString(replace(tags, text, " "))
+	text = pytext.Unescape(replace(tags, text, " "))
 	text = replace(quoted, text, " ")
 	text = replace(links, text, " ")
 	text = replace(spaces, text, " ")
