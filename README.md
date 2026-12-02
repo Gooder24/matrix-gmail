@@ -46,6 +46,7 @@ addresses), this one reads the mail.
 
 ## Checks
 
+    export GOFLAGS=-tags=sqlite_fts5   # archive.db's full-text index; internal/archive/fts5.go refuses a build without it
     go vet -composites=false ./... && staticcheck ./... && go test ./...
 
 The tests carry Python's own answers as data: addresses, base64 and two-byte charsets decoded by Python, the code
