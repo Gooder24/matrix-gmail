@@ -247,8 +247,9 @@ func writePrivate(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// Publish prints the report and, when applied, keeps it as cleanup-status.json with the last success.
-func Publish(state string, report Report, apply bool) Report {
+// Publish prints the report and, when applied, keeps it as cleanup-status.json with the last success. A status it
+// cannot write is an error and nothing is printed, as the Python cleanup's traceback was.
+func Publish(state string, report Report, apply bool) (Report, error) {
 	if apply {
 		status := filepath.Join(state, "cleanup-status.json")
 		var last any
@@ -265,10 +266,11 @@ func Publish(state string, report Report, apply bool) Report {
 		report = append(report, pyjson.KV{K: "last_success", V: last})
 		if err := writePrivate(status, pyjson.MarshalIndent(report)); err != nil {
 			fmt.Fprintln(os.Stderr, "cleanup: status not written:", Kind(err))
+			return report, err
 		}
 	}
 	fmt.Println(string(pyjson.Marshal(report)))
-	return report
+	return report, nil
 }
 
 // Audit appends one line to cleanup-audit.jsonl and syncs it.

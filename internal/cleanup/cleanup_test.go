@@ -139,16 +139,21 @@ func TestStatus(t *testing.T) {
 	d := t.TempDir()
 	path := filepath.Join(d, "cleanup-status.json")
 	os.WriteFile(path, []byte(`{"last_success":"old-success"}`), 0o600)
-	Publish(d, pyjson.Obj{{"checked_at", Now()}, {"applied", true}, {"ok", false}}, true)
+	_, _ = Publish(d, pyjson.Obj{{"checked_at", Now()}, {"applied", true}, {"ok", false}}, true)
 	st, _ := pyjson.Decode(mustRead(t, path))
 	if o := st.(pyjson.Obj); o.Get("ok") != false || o.Get("last_success") != "old-success" || o.Get("checked_at") == "old-success" {
 		t.Fatal(o)
 	}
 	os.WriteFile(path, []byte("broken"), 0o600)
-	Publish(d, pyjson.Obj{{"ok", true}, {"checked_at", "new-success"}}, true)
+	_, _ = Publish(d, pyjson.Obj{{"ok", true}, {"checked_at", "new-success"}}, true)
 	st, _ = pyjson.Decode(mustRead(t, path))
 	if st.(pyjson.Obj).Get("last_success") != "new-success" {
 		t.Fatal(st)
+	}
+	// a status that cannot be written fails the run, as Python's traceback did
+	os.Mkdir(filepath.Join(d, "cleanup-status.tmp"), 0o700)
+	if _, err := Publish(d, pyjson.Obj{{"ok", true}, {"checked_at", "later"}}, true); err == nil {
+		t.Fatal("an unwritten status must be an error")
 	}
 }
 

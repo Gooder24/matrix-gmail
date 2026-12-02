@@ -82,7 +82,7 @@ func clean(cfg bridge.Config, apply bool) int {
 	defer unlock()
 	enabled, accounts, kind := cleanup.Policy(state)
 	if kind != "" {
-		cleanup.Publish(state, pyjson.Obj{{"checked_at", cleanup.Now()}, {"applied", apply}, {"ok", false},
+		_, _ = cleanup.Publish(state, pyjson.Obj{{"checked_at", cleanup.Now()}, {"applied", apply}, {"ok", false},
 			{"configuration_error_type", kind}, {"accounts", []any{}}}, apply)
 		return 1
 	}
@@ -109,7 +109,9 @@ func clean(cfg bridge.Config, apply bool) int {
 		}
 		results = append(results, append(pyjson.Obj{{"account", account}, {"ok", true}}, res...))
 	}
-	cleanup.Publish(state, pyjson.Obj{{"checked_at", cleanup.Now()}, {"applied", apply}, {"ok", !failed}, {"query", cleanup.Query}, {"accounts", results}}, apply)
+	if _, err := cleanup.Publish(state, pyjson.Obj{{"checked_at", cleanup.Now()}, {"applied", apply}, {"ok", !failed}, {"query", cleanup.Query}, {"accounts", results}}, apply); err != nil {
+		return 1
+	}
 	if failed {
 		return 1
 	}
