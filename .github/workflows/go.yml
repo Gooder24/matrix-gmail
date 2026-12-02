@@ -4,6 +4,8 @@ on: [push, pull_request]
 
 env:
   GOTOOLCHAIN: local
+  # archive.db has a full-text index (fts5): see internal/archive/fts5.go
+  GOFLAGS: -tags=sqlite_fts5
 
 jobs:
   check:
