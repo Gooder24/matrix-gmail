@@ -1,0 +1,5 @@
+/matrix-gmail
+*.db
+*.db-*
+GOAL-*.md
+overenie/
