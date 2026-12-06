@@ -202,6 +202,58 @@ func Clean(conn Conn, apply bool, audit func(pyjson.Obj) error) (pyjson.Obj, err
 	return result(len(rest)), nil
 }
 
+// Trash moves the mails of ids (archive ids, gmail:<account>:<X-GM-MSGID>) from All Mail to Trash, one by one, each
+// move in the audit before and after it, never an expunge. An id All Mail no longer has (in Trash already, deleted)
+// is gone.
+func Trash(conn Conn, ids []string, audit func(pyjson.Obj) error) (moved, gone []string, err error) {
+	source, err := Mailbox(conn, `\All`)
+	if err != nil {
+		return nil, nil, err
+	}
+	trash, err := Mailbox(conn, `\Trash`)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := checked(conn.Select(source, false)); err != nil {
+		return nil, nil, err
+	}
+	for _, id := range ids {
+		msgid := id[strings.LastIndex(id, ":")+1:]
+		if msgid == "" || strings.Trim(msgid, "0123456789") != "" {
+			return nil, nil, &Error{"ValueError", "not a Gmail archive id"}
+		}
+		found, err := Must(conn, "UID SEARCH X-GM-MSGID "+msgid)
+		if err != nil {
+			return nil, nil, err
+		}
+		var uids []string
+		if s := found.Of("SEARCH"); len(s) > 0 {
+			uids = strings.Fields(string(s[0].Text))
+		}
+		if len(uids) == 0 {
+			gone = append(gone, id)
+			continue
+		}
+		list := make([]any, len(uids))
+		for i, u := range uids {
+			list[i] = u
+		}
+		entry := pyjson.Obj{{"at", Now()}, {"uids", list}, {"source", source}, {"trash", trash},
+			{"metadata", []any{"X-GM-MSGID " + msgid}}, {"why", "connector"}}
+		if err := audit(append(append(pyjson.Obj{}, entry...), pyjson.KV{K: "phase", V: "intent"})); err != nil {
+			return nil, nil, err
+		}
+		if _, err := Must(conn, "UID MOVE "+strings.Join(uids, ",")+" "+trash); err != nil {
+			return nil, nil, err
+		}
+		if err := audit(append(append(pyjson.Obj{}, entry...), pyjson.KV{K: "phase", V: "moved"})); err != nil {
+			return nil, nil, err
+		}
+		moved = append(moved, id)
+	}
+	return moved, gone, nil
+}
+
 // Kind names an error as the Python cleanup did (type(exc).__name__), never by its text.
 func Kind(err error) string {
 	var e *Error

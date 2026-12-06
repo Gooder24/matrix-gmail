@@ -34,12 +34,62 @@ type Accounts struct {
 	state  map[string]state
 	fails  map[string]failure   // network failures in a row, since when
 	nextAt map[string]time.Time // when each login is checked next
+	// codes modes of mail the bridge reads from the archive, not from Gmail ("outlook:a@b.sk"), in codes-modes.json
+	other map[string]string
+}
+
+// OtherPrefix is the login of an Outlook account's codes (codes.ArchiveWatch): "outlook:" and its address.
+const OtherPrefix = "outlook:"
+
+func (a *Accounts) otherFile() string { return filepath.Join(a.b.cfg.StateDir, "codes-modes.json") }
+
+func (a *Accounts) loadOther() {
+	a.other = map[string]string{}
+	if raw, err := os.ReadFile(a.otherFile()); err == nil {
+		_ = json.Unmarshal(raw, &a.other)
+	}
+}
+
+func (a *Accounts) saveOther() {
+	raw, _ := json.Marshal(a.other)
+	tmp := a.otherFile() + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err == nil {
+		err = os.Rename(tmp, a.otherFile())
+		if err != nil {
+			a.b.log("saving the codes modes failed:", err)
+		}
+	}
+}
+
+// otherMode is an Outlook account's mode; DefaultMode until Karchi picks one.
+func (a *Accounts) otherMode(key string) string {
+	if m, ok := a.other[key]; ok {
+		return m
+	}
+	return codes.DefaultMode
+}
+
+// OtherModes are the modes Karchi picked for Outlook accounts (Settings shows the rest as DefaultMode).
+func (a *Accounts) OtherModes() pyjson.Obj {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := pyjson.Obj{}
+	keys := make([]string, 0, len(a.other))
+	for k := range a.other {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		out = append(out, pyjson.KV{K: k, V: a.other[k]})
+	}
+	return out
 }
 
 func newAccounts(b *Bridge) *Accounts {
 	a := &Accounts{b: b, file: filepath.Join(b.cfg.StateDir, "accounts.json"), logins: map[string]pyjson.Obj{},
 		state: map[string]state{}, fails: map[string]failure{}, nextAt: map[string]time.Time{}}
 	a.load()
+	a.loadOther()
 	for _, k := range a.keys {
 		a.state[k] = state{"CONNECTING", ""}
 	}
@@ -246,6 +296,13 @@ func (a *Accounts) setMode(key, mode string) error {
 		return apiErr(400, "SK.KARCHI.INVALID_INPUT", "Neznáme nastavenie kódov.")
 	}
 	a.mu.Lock()
+	if strings.HasPrefix(key, OtherPrefix) && len(key) > len(OtherPrefix) {
+		a.other[strings.ToLower(key)] = mode
+		a.saveOther()
+		a.mu.Unlock()
+		a.b.codes.Changed()
+		return nil
+	}
 	o, ok := a.logins[key]
 	if !ok {
 		a.mu.Unlock()
@@ -288,6 +345,11 @@ func (a *Accounts) shownCodes(items []codes.Item) []any {
 	for k, o := range a.logins {
 		modes[k] = a.codesMode(o)
 	}
+	for _, x := range items {
+		if strings.HasPrefix(x.Login, OtherPrefix) {
+			modes[x.Login] = a.otherMode(x.Login)
+		}
+	}
 	a.mu.Unlock()
 	out := []any{}
 	for _, x := range items {
@@ -301,6 +363,9 @@ func (a *Accounts) shownCodes(items []codes.Item) []any {
 func (a *Accounts) mode(key string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if strings.HasPrefix(key, OtherPrefix) {
+		return a.otherMode(key)
+	}
 	o, ok := a.logins[key]
 	if !ok {
 		return "off"

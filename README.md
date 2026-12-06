@@ -27,7 +27,13 @@ The environment is the Python bridge's: `ADMIN_MXID`, `HOMESERVER`, `STATE_DIR`,
   homeserver (18 MB of files, which base64 makes the 25 MB Gmail takes), an answer in a thread with its `In-Reply-To` and `References`.
 * **One-time codes:** an IMAP IDLE connection on each account's INBOX, read-only and with `BODY.PEEK`, so nothing is
   marked read. Codes stay in memory for ten minutes and reach Weft through a long poll; an account set to notify
-  also sends an empty Web Push signed with the bridge's own VAPID key.
+  also sends an empty Web Push signed with the bridge's own VAPID key. A mail that signs in by a link instead
+  („Your secure link to Claude is here“, „Log in to Wolt“) comes the same way with its `link` and no `code`. Outlook's
+  mail, which github.com/Gooder24/matrix-microsoft writes into the archive, is read from there (read-only, every
+  3 s) and shown the same way under the login `outlook:<address>`.
+* **Trash on request:** `POST /_matrix/provision/v3/trash` `{"ids": [archive ids]}` moves those mails from All Mail to
+  Trash (`UID SEARCH X-GM-MSGID`, `UID MOVE`, never expunged, audited like the cleanup); Weft's connectors ask for it
+  once a mail is in one of their chats.
 * **Import:** All Mail newest first, in resumable batches per account (`UIDVALIDITY` and UID), drafts left out,
   attachments content-addressed under `archive/media/gmail/`. It only reads: `EXAMINE`, `UID SEARCH`, `UID FETCH`
   with `BODY.PEEK[]`.

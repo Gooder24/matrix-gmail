@@ -24,7 +24,11 @@
 //	                                           the mail answers its newest mail (In-Reply-To, References)
 //	GET  /_matrix/provision/v3/codes?since=<seq>&wait=<s>   long poll: {"seq", "ttl", "now", "codes": [...]}
 //	POST /_matrix/provision/v3/codes/<id>/dismiss       copied or closed, on every device
-//	POST /_matrix/provision/v3/codes/mode/<login>       {"mode": "popup" | "notify" | "off"}
+//	POST /_matrix/provision/v3/codes/mode/<login>       {"mode": "popup" | "notify" | "off"}; an Outlook account's
+//	                                                    login is "outlook:<address>" (its mail comes from the archive)
+//	GET  /_matrix/provision/v3/codes/modes              {"modes": {"outlook:<address>": mode}}, the ones Karchi picked
+//	POST /_matrix/provision/v3/trash                    {"ids": [archive ids]}: those mails to Trash (never expunged);
+//	                                                    answers {"trashed": [...], "missing": [...]}
 //	GET  /_matrix/provision/v3/push/key                 the Web Push (VAPID) public key
 //	POST /_matrix/provision/v3/push/subscribe           {"endpoint", "key"}: this device hears of "notify" codes
 //	POST /_matrix/provision/v3/push/unsubscribe         {"endpoint"}
@@ -72,6 +76,7 @@ type Config struct {
 	Check, Retry                            time.Duration
 	AuthURL, TokenURL                       string
 	Port                                    string
+	ArchiveDB                               string // where Outlook's mail is (ARCHIVE_DB, ~/matrix-spike/archive/archive.db)
 }
 
 func env(name, def string) string {
@@ -91,6 +96,11 @@ func envInt(name string, def int) (int, error) {
 		return 0, fmt.Errorf("%s: %w", name, err)
 	}
 	return n, nil
+}
+
+func home() string {
+	h, _ := os.UserHomeDir()
+	return h
 }
 
 // StateDir is STATE_DIR, else the folder of the old bridge's state on asus.
@@ -114,6 +124,7 @@ func LoadConfig() (Config, error) {
 		AuthURL:    env("GOOGLE_AUTH_URL", "https://accounts.google.com/o/oauth2/v2/auth"),
 		TokenURL:   env("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token"),
 		Port:       env("PORT", "29323"),
+		ArchiveDB:  env("ARCHIVE_DB", filepath.Join(home(), "matrix-spike", "archive", "archive.db")),
 	}
 	// ADMIN_MXID: only the bridge's API needs it (Serve refuses to start without it)
 	if admin, ok := os.LookupEnv("ADMIN_MXID"); ok {
@@ -272,6 +283,8 @@ func (b *Bridge) Serve() error {
 		return err
 	}
 	go b.accounts.run()
+	// Outlook's mail comes through the archive (matrix-microsoft writes it there): its codes and sign-in links too.
+	go (&codes.ArchiveWatch{Path: b.cfg.ArchiveDB, Prefix: OtherPrefix, Store: b.codes, Mode: b.accounts.mode, Log: b.log, Every: 3 * time.Second}).Run()
 	addr := ln.Addr().(*net.TCPAddr)
 	b.log(fmt.Sprintf("gmail bridge on %s:%d", addr.IP, addr.Port))
 	srv := &http.Server{Handler: http.HandlerFunc(b.handle), ReadHeaderTimeout: 30 * time.Second, ErrorLog: nil}
@@ -514,6 +527,11 @@ func (b *Bridge) route(method string, parts []string, body pyjson.Obj, token str
 		seq, items := b.codes.Wait(since, time.Duration(wait*float64(time.Second)))
 		// now: the bridge's clock, so a device whose clock is off still counts each code's ten minutes right
 		return pyjson.Obj{{"seq", seq}, {"ttl", codes.TTL}, {"now", time.Now().UnixMilli()}, {"codes", b.accounts.shownCodes(items)}}, nil
+	case post && is(parts, "trash"):
+		return b.trash(body)
+	case get && is(parts, "codes", "modes"):
+		// Outlook accounts' modes (a Gmail account's is in its login, whoami)
+		return pyjson.Obj{{"modes", b.accounts.OtherModes()}}, nil
 	case post && is(parts, "codes", "*", "dismiss"):
 		b.codes.Dismiss(parts[1])
 		return pyjson.Obj{}, nil

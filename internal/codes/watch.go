@@ -54,17 +54,17 @@ var ErrAuthFailed = errors.New("codes: login refused")
 
 func now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 
-// Item is one code as Weft gets it.
+// Item is one code as Weft gets it. A mail that signs in by a link instead (FindLink) has Link and no Code.
 type Item struct {
-	Login, Account, Mail, Code, From, Address, Subject string
-	At                                                 int64
-	ID                                                 string
-	Dismissed                                          bool
+	Login, Account, Mail, Code, Link, From, Address, Subject string
+	At                                                       int64
+	ID                                                       string
+	Dismissed                                                bool
 }
 
 // Obj is the code as the Python bridge wrote it, with the account's mode last.
 func (x Item) Obj(mode string) pyjson.Obj {
-	return pyjson.Obj{{"login", x.Login}, {"account", x.Account}, {"mail", x.Mail}, {"code", x.Code}, {"from", x.From},
+	return pyjson.Obj{{"login", x.Login}, {"account", x.Account}, {"mail", x.Mail}, {"code", x.Code}, {"link", x.Link}, {"from", x.From},
 		{"address", x.Address}, {"subject", x.Subject}, {"at", x.At}, {"id", x.ID}, {"dismissed", x.Dismissed}, {"mode", mode}}
 }
 
@@ -470,9 +470,11 @@ func (w *Watchers) look(conn *imapc.Conn, key string, creds Creds, validity stri
 		if strings.EqualFold(address, creds.Email) {
 			continue // sent by the account itself
 		}
-		code := Find(subject, text)
+		code, link := Find(subject, text), ""
 		if code == "" {
-			continue
+			if link = FindLink(subject, text); link == "" {
+				continue
+			}
 		}
 		id := messageID(raw)
 		if id == "" {
@@ -482,7 +484,7 @@ func (w *Watchers) look(conn *imapc.Conn, key string, creds Creds, validity stri
 		if from == "" {
 			from = address
 		}
-		if w.Store.Add(Item{Login: key, Account: creds.Email, Mail: id, Code: code, From: from, Address: address,
+		if w.Store.Add(Item{Login: key, Account: creds.Email, Mail: id, Code: code, Link: link, From: from, Address: address,
 			Subject: string([]rune(subject)[:min(160, len([]rune(subject)))]), At: time.Now().UnixMilli()}) {
 			w.Log("codes: a code arrived")
 		}
