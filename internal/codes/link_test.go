@@ -48,6 +48,11 @@ func TestFindLink(t *testing.T) {
 		{"The weekly digest", `<a href="https://blog.example/m/signin?redirect=https%3A%2F%2Fblog.example%2Fp%2F123456&operation=login">Sign in</a>`},
 		{"Sign in to Example", `<a href="https://id.example/authorize?client_id=abcdef123456&response_type=code&scope=openid%20email&state=xyz">Sign in</a>`},
 		{"Sign-in successful", `You successfully signed in. <a href="https://x.example/login?return_to=%2Fsettings%2Fsecurity%2Fdevices">Sign in</a>`},
+		// Success notices worded otherwise, and a login page with OpenID's other parameters.
+		{"Prihlásenie do účtu", `Úspešne ste sa prihlásili do svojho účtu. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Prihlásiť sa</a>`},
+		{"Your account", `Your login was successful. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Log in</a>`},
+		{"Your account", `You signed in successfully on a new phone. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Log in</a>`},
+		{"Sign in to Example", `<a href="https://id.example/authorize?audience=https%3A%2F%2Fapi.example&login_hint=someone%40mail.example&prompt=login">Sign in</a>`},
 	}
 	for _, c := range misses {
 		if got := FindLink(c[0], c[1]); got != "" {
