@@ -18,14 +18,14 @@ import (
 // image address. text is the mail's HTML and/or plain text; HTML anchors and Outlook's "Label<https://…>" both count.
 func FindLink(subject, text string) string {
 	head := subject + "\n" + firstWords(text, 300)
-	if !linkMail.MatchString(head) || linkAlert.MatchString(subject) {
+	if !linkMail.MatchString(head) || linkAlert.MatchString(head) {
 		return ""
 	}
 	// <a href="…">Label</a>
 	for _, m := range anchor.FindAllStringSubmatch(text, -1) {
 		label := strings.TrimSpace(htmlTags.ReplaceAllString(pytext.Unescape(m[2]), " "))
 		if linkLabel.MatchString(label) {
-			if u := usable(pytext.Unescape(m[1])); u != "" {
+			if u := usable(pytext.Unescape(m[1])); u != "" && token(u) {
 				return u
 			}
 		}
@@ -33,7 +33,7 @@ func FindLink(subject, text string) string {
 	// Outlook's text: "Sign in<https://…>"
 	for _, m := range labelled.FindAllStringSubmatch(text, -1) {
 		if linkLabel.MatchString(strings.TrimSpace(m[1])) {
-			if u := usable(m[2]); u != "" {
+			if u := usable(m[2]); u != "" && token(u) {
 				return u
 			}
 		}
@@ -42,7 +42,7 @@ func FindLink(subject, text string) string {
 	for _, m := range bare.FindAllStringIndex(text, -1) {
 		raw := strings.TrimRight(text[m[0]:m[1]], ".,;:)]>\"'")
 		u, err := url.Parse(raw)
-		if err != nil || !linkPath.MatchString(u.Path) || (u.RawQuery == "" && u.Fragment == "") {
+		if err != nil || !linkPath.MatchString(u.Path) || !token(raw) {
 			continue
 		}
 		if v := usable(raw); v != "" {
@@ -56,16 +56,44 @@ var (
 	linkMail = regexp.MustCompile(`(?i)\b(?:sign[ -]?in|log[ -]?in|magic[ -]?link|secure link|login link|verify your e-?mail|confirm your e-?mail` +
 		`|prihlás\w*|prihlasovac\w*|přihláš\w*|přihlašovac\w*|over\w* e-?mail\w*|potvr\w* e-?mail\w*)`)
 	// Alerts about a sign-in carry links too ("Check activity"), and never one to click blindly.
-	linkAlert = regexp.MustCompile(`(?i)alert|new sign[ -]?in|new log[ -]?in|nové prihlásenie|upozornenie|suspicious|podozriv\w*|unusual|unrecogni[sz]ed|signed in|new device|new web|access from|nov\w* zariaden\w*|nového prohlížeče|access your account|forget|password|heslo|hesla`)
-	linkLabel = regexp.MustCompile(`(?i)^(?:sign[ -]?in|log[ -]?in|log me in|sign me in|continue|pokračovať|verify|confirm|overiť|potvrdiť|prihlásiť|přihlásit|` +
-		`open|otvoriť|access)(?:$|[^\pL\pN].{0,40}$)|^(?:click here to )?(?:sign|log)[ -]?in(?:$|[^\pL\pN])`)
+	// They are looked for in the subject and the mail's first words, as the mail's purpose is.
+	linkAlert = regexp.MustCompile(`(?i)alert|new sign[ -]?in|new log[ -]?in|nové prihlásenie|upozornenie|suspicious|podozriv\w*|unusual|unrecogni[sz]ed|(?:just|was|were|has been) signed in|signed in (?:from|on|with)|new device|new web|access from|nov\w* zariaden\w*|nového prohlížeče|access your account|forget|password|heslo|hesla` +
+		`|detected|zisten\w*|recover\w*|obnov\w*|reset`)
+	// A button that signs in or confirms; never „Continue reading“, „Open Spotify“ or a promo's „Pokračovať“.
+	linkLabel = regexp.MustCompile(`(?i)^(?:sign[ -]?in|log[ -]?in|log me in|sign me in|verify|confirm|overiť|potvrdiť|prihlásiť|přihlásit)(?:$|[^\pL\pN].{0,40}$)` +
+		`|^(?:click here to )?(?:sign|log)[ -]?in(?:$|[^\pL\pN])`)
 	linkPath = regexp.MustCompile(`(?i)magic|login|log-in|signin|sign-in|sign_in|auth\b|auth/|callback|verify|confirm|token`)
 	anchor   = regexp.MustCompile(`(?is)<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>`)
 	htmlTags = regexp.MustCompile(`<[^>]+>`)
 	labelled = regexp.MustCompile(`(?m)([^\s<>\[\]][^<>\n\[\]]{0,60}?)\s*<(https://[^>\s]+)>`)
 	bare     = regexp.MustCompile(`https://[^\s<>"']+`)
-	notLogin = regexp.MustCompile(`(?i)unsubscribe|unauthori[sz]ed|odhlásiť|optout|opt-out|/help|support|privacy|preferences|\.(?:png|jpe?g|gif|svg|webp)(?:$|\?)`)
+	notLogin = regexp.MustCompile(`(?i)unsubscribe|unauthori[sz]ed|odhlásiť|optout|opt-out|/help|support|privacy|preferences|reset|recover|\.(?:png|jpe?g|gif|svg|webp)(?:$|\?)`)
+	tracking = regexp.MustCompile(`^(?:utm_\w+|ref|source|mc_\w+)$`)
 )
+
+// token tells a one-time link from a site's plain login page: what it carries besides tracking (query and fragment,
+// or a long id in its path) is at least 16 characters.
+func token(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	q := u.Query()
+	for k := range q {
+		if tracking.MatchString(k) {
+			q.Del(k)
+		}
+	}
+	if len(q.Encode())+len(u.Fragment) >= 16 {
+		return true
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if len(seg) >= 16 && strings.ContainsAny(seg, "0123456789") {
+			return true
+		}
+	}
+	return false
+}
 
 // usable is the address when it is an https link that is not an unsubscribe, help or image one.
 func usable(raw string) string {
