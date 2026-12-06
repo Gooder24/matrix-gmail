@@ -60,7 +60,7 @@ var (
 		`|detected|zisten\w*|recover\w*|obnov\w*|reset|successful\w*|úspešn\w*`)
 	// In the mail's first words only what an alert or a reset says of itself („No password needed“ is a sign-in mail).
 	bodyAlert = regexp.MustCompile(`(?i)security alert|new sign[ -]?in|new log[ -]?in|nové prihlásenie|suspicious|podozriv\w*|unusual|unrecogni[sz]ed|(?:just|was|were|has been|successfully) signed in|signed in (?:from|on|with)` +
-		`|detected|zisten\w*|recover\w*|reset your|reset password|successful\w*|úspešn\w*`)
+		`|detected|zisten\w*|recover\w*|reset your|reset password|sign[ -]?in successful|log[ -]?in successful|successful (?:sign|log)[ -]?in|úspešne (?:si sa )?prihlás\w*`)
 	// A button that signs in or confirms; never „Continue reading“, „Open Spotify“ or a promo's „Pokračovať“.
 	linkLabel = regexp.MustCompile(`(?i)^(?:sign[ -]?in|log[ -]?in|log me in|sign me in|verify|confirm|overiť|potvrdiť|prihlásiť|přihlásit)(?:$|[^\pL\pN].{0,40}$)` +
 		`|^(?:click here to )?(?:sign|log)[ -]?in(?:$|[^\pL\pN])`)
@@ -71,7 +71,7 @@ var (
 	bare     = regexp.MustCompile(`https://[^\s<>"']+`)
 	notLogin = regexp.MustCompile(`(?i)unsubscribe|unauthori[sz]ed|odhlásiť|optout|opt-out|/help|support|privacy|preferences|reset|recover|\.(?:png|jpe?g|gif|svg|webp)(?:$|\?)`)
 	// Parameters any plain login page carries: where to go after it, tracking, language.
-	tracking = regexp.MustCompile(`(?i)^(?:utm_\w+|ref|source|mc_\w+|redirect\w*|return\w*|next|continue|callback\w*|operation|from|lang|locale|hl)$`)
+	tracking = regexp.MustCompile(`(?i)^(?:utm_\w+|ref|source|mc_\w+|redirect\w*|return\w*|next|continue|callback\w*|operation|from|lang|locale|hl|client_id|response_type|scope|state|prompt|nonce|code_challenge\w*)$`)
 )
 
 // token tells a one-time link from a site's plain login page: what it carries besides tracking (query and fragment,

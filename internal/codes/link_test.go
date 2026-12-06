@@ -25,6 +25,8 @@ func TestFindLink(t *testing.T) {
 		"https://claude.example/magic-link?client=ios#993e:YWRtaW5pc3RyYXRpdmE="})
 	hits = append(hits, [3]string{"Your secure link to Claude is here", "No password needed. Click the button below to finish signing in.\nSign in<https://claude.example/magic-link#c1:YWJjZGVmZ2hpamts>",
 		"https://claude.example/magic-link#c1:YWJjZGVmZ2hpamts"})
+	hits = append(hits, [3]string{"Your secure link to Claude is here", "To successfully sign in, use the button below.\nSign in<https://claude.example/magic-link#c2:YWJjZGVmZ2hpamts>",
+		"https://claude.example/magic-link#c2:YWJjZGVmZ2hpamts"})
 	for _, c := range hits {
 		if got := FindLink(c[0], c[1]); got != c[2] {
 			t.Errorf("%q: got %q, want %q", c[0], got, c[2])
@@ -44,6 +46,7 @@ func TestFindLink(t *testing.T) {
 		{"Login detected", `New login detected. <a href="https://x.example/login?s=abcdefghijklmnopqrstuv">Log in</a>`},
 		{"Your account", "Sign in again after you reset: https://x.example/auth/reset?token=abcdefghijklmnopqrstuv"},
 		{"The weekly digest", `<a href="https://blog.example/m/signin?redirect=https%3A%2F%2Fblog.example%2Fp%2F123456&operation=login">Sign in</a>`},
+		{"Sign in to Example", `<a href="https://id.example/authorize?client_id=abcdef123456&response_type=code&scope=openid%20email&state=xyz">Sign in</a>`},
 		{"Sign-in successful", `You successfully signed in. <a href="https://x.example/login?return_to=%2Fsettings%2Fsecurity%2Fdevices">Sign in</a>`},
 	}
 	for _, c := range misses {
