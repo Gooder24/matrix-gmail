@@ -50,6 +50,7 @@ func TestFindLink(t *testing.T) {
 		{"Sign-in successful", `You successfully signed in. <a href="https://x.example/login?return_to=%2Fsettings%2Fsecurity%2Fdevices">Sign in</a>`},
 		// Success notices worded otherwise, and a login page with OpenID's other parameters.
 		{"Prihlásenie do účtu", `Úspešne ste sa prihlásili do svojho účtu. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Prihlásiť sa</a>`},
+		{"Přihlášení k účtu", `Úspěšně jste se přihlásili ke svému účtu. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Přihlásit se</a>`},
 		{"Your account", `Your login was successful. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Log in</a>`},
 		{"Your account", `You signed in successfully on a new phone. <a href="https://x.example/login?session=abcdefghijklmnopqrst">Log in</a>`},
 		{"Sign in to Example", `<a href="https://id.example/authorize?audience=https%3A%2F%2Fapi.example&login_hint=someone%40mail.example&prompt=login">Sign in</a>`},

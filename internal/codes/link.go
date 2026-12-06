@@ -61,7 +61,7 @@ var (
 	// In the mail's first words only what an alert or a reset says of itself („No password needed“ is a sign-in mail).
 	bodyAlert = regexp.MustCompile(`(?i)security alert|new sign[ -]?in|new log[ -]?in|nové prihlásenie|suspicious|podozriv\w*|unusual|unrecogni[sz]ed|(?:just|was|were|has been|successfully) signed in|signed in (?:from|on|with)` +
 		`|detected|zisten\w*|recover\w*|reset your|reset password|sign[ -]?in (?:was )?successful|log[ -]?in (?:was )?successful|successful (?:sign|log)[ -]?in|signed in successfully|logged in successfully` +
-		`|úspešne (?:(?:si|ste) sa )?prihlás\w*|úspešné prihlásenie`)
+		`|úspešne (?:(?:si|ste) sa )?prihlás\w*|úspešné prihlásenie|úspěšně (?:(?:jste|ses) se )?přihlás\w*|úspěšné přihlášení`)
 	// A button that signs in or confirms; never „Continue reading“, „Open Spotify“ or a promo's „Pokračovať“.
 	linkLabel = regexp.MustCompile(`(?i)^(?:sign[ -]?in|log[ -]?in|log me in|sign me in|verify|confirm|overiť|potvrdiť|prihlásiť|přihlásit)(?:$|[^\pL\pN].{0,40}$)` +
 		`|^(?:click here to )?(?:sign|log)[ -]?in(?:$|[^\pL\pN])`)
