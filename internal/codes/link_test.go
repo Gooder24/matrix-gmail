@@ -16,13 +16,15 @@ func TestFindLink(t *testing.T) {
 			"https://claude.example/magic-link#b436:YWJjZGVmZ2hpamts"},
 		{"Log in to Wolt", "Hi,\n\nLog in to Wolt through this link: https://wolt.example/me/magic_login?email=a%40b&token=xyz\n\nThanks",
 			"https://wolt.example/me/magic_login?email=a%40b&token=xyz"},
-		{"Sign in to Perplexity", "https://www.perplexity.example/api/auth/callback/email?callbackUrl=https%3A%2F%2Fx&token=t1",
-			"https://www.perplexity.example/api/auth/callback/email?callbackUrl=https%3A%2F%2Fx&token=t1"},
+		{"Sign in to Perplexity", "https://www.perplexity.example/api/auth/callback/email?callbackUrl=https%3A%2F%2Fx&token=t1abcdefghijklmnop",
+			"https://www.perplexity.example/api/auth/callback/email?callbackUrl=https%3A%2F%2Fx&token=t1abcdefghijklmnop"},
 		{"Prihlásenie do účtu", `<a href="https://shop.example/login?t=abcdefghijklmnop&amp;u=2"><span>Prihlásiť sa</span></a>`,
 			"https://shop.example/login?t=abcdefghijklmnop&u=2"},
 	}
 	hits = append(hits, [3]string{"Secure link to log in to Claude.ai", "Let's get you signed in\nSign in with the secure link below\n\nSign in to Claude.ai<https://claude.example/magic-link?client=ios#993e:YWRtaW5pc3RyYXRpdmE=>\n\nIf you didn't request this email, you can safely ignore it.",
 		"https://claude.example/magic-link?client=ios#993e:YWRtaW5pc3RyYXRpdmE="})
+	hits = append(hits, [3]string{"Your secure link to Claude is here", "No password needed. Click the button below to finish signing in.\nSign in<https://claude.example/magic-link#c1:YWJjZGVmZ2hpamts>",
+		"https://claude.example/magic-link#c1:YWJjZGVmZ2hpamts"})
 	for _, c := range hits {
 		if got := FindLink(c[0], c[1]); got != c[2] {
 			t.Errorf("%q: got %q, want %q", c[0], got, c[2])
@@ -41,6 +43,8 @@ func TestFindLink(t *testing.T) {
 		{"Prihláste sa a získajte zľavu", `<a href="https://shop.example/akcia?c=abcdefghijklmnopqrstuv">Pokračovať na akciu</a>`},
 		{"Login detected", `New login detected. <a href="https://x.example/login?s=abcdefghijklmnopqrstuv">Log in</a>`},
 		{"Your account", "Sign in again after you reset: https://x.example/auth/reset?token=abcdefghijklmnopqrstuv"},
+		{"The weekly digest", `<a href="https://blog.example/m/signin?redirect=https%3A%2F%2Fblog.example%2Fp%2F123456&operation=login">Sign in</a>`},
+		{"Sign-in successful", `You successfully signed in. <a href="https://x.example/login?return_to=%2Fsettings%2Fsecurity%2Fdevices">Sign in</a>`},
 	}
 	for _, c := range misses {
 		if got := FindLink(c[0], c[1]); got != "" {

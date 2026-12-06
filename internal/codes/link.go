@@ -18,7 +18,7 @@ import (
 // image address. text is the mail's HTML and/or plain text; HTML anchors and Outlook's "Label<https://…>" both count.
 func FindLink(subject, text string) string {
 	head := subject + "\n" + firstWords(text, 300)
-	if !linkMail.MatchString(head) || linkAlert.MatchString(head) {
+	if !linkMail.MatchString(head) || linkAlert.MatchString(subject) || bodyAlert.MatchString(head) {
 		return ""
 	}
 	// <a href="…">Label</a>
@@ -56,9 +56,11 @@ var (
 	linkMail = regexp.MustCompile(`(?i)\b(?:sign[ -]?in|log[ -]?in|magic[ -]?link|secure link|login link|verify your e-?mail|confirm your e-?mail` +
 		`|prihlás\w*|prihlasovac\w*|přihláš\w*|přihlašovac\w*|over\w* e-?mail\w*|potvr\w* e-?mail\w*)`)
 	// Alerts about a sign-in carry links too ("Check activity"), and never one to click blindly.
-	// They are looked for in the subject and the mail's first words, as the mail's purpose is.
 	linkAlert = regexp.MustCompile(`(?i)alert|new sign[ -]?in|new log[ -]?in|nové prihlásenie|upozornenie|suspicious|podozriv\w*|unusual|unrecogni[sz]ed|(?:just|was|were|has been) signed in|signed in (?:from|on|with)|new device|new web|access from|nov\w* zariaden\w*|nového prohlížeče|access your account|forget|password|heslo|hesla` +
-		`|detected|zisten\w*|recover\w*|obnov\w*|reset`)
+		`|detected|zisten\w*|recover\w*|obnov\w*|reset|successful\w*|úspešn\w*`)
+	// In the mail's first words only what an alert or a reset says of itself („No password needed“ is a sign-in mail).
+	bodyAlert = regexp.MustCompile(`(?i)security alert|new sign[ -]?in|new log[ -]?in|nové prihlásenie|suspicious|podozriv\w*|unusual|unrecogni[sz]ed|(?:just|was|were|has been|successfully) signed in|signed in (?:from|on|with)` +
+		`|detected|zisten\w*|recover\w*|reset your|reset password|successful\w*|úspešn\w*`)
 	// A button that signs in or confirms; never „Continue reading“, „Open Spotify“ or a promo's „Pokračovať“.
 	linkLabel = regexp.MustCompile(`(?i)^(?:sign[ -]?in|log[ -]?in|log me in|sign me in|verify|confirm|overiť|potvrdiť|prihlásiť|přihlásit)(?:$|[^\pL\pN].{0,40}$)` +
 		`|^(?:click here to )?(?:sign|log)[ -]?in(?:$|[^\pL\pN])`)
@@ -68,7 +70,8 @@ var (
 	labelled = regexp.MustCompile(`(?m)([^\s<>\[\]][^<>\n\[\]]{0,60}?)\s*<(https://[^>\s]+)>`)
 	bare     = regexp.MustCompile(`https://[^\s<>"']+`)
 	notLogin = regexp.MustCompile(`(?i)unsubscribe|unauthori[sz]ed|odhlásiť|optout|opt-out|/help|support|privacy|preferences|reset|recover|\.(?:png|jpe?g|gif|svg|webp)(?:$|\?)`)
-	tracking = regexp.MustCompile(`^(?:utm_\w+|ref|source|mc_\w+)$`)
+	// Parameters any plain login page carries: where to go after it, tracking, language.
+	tracking = regexp.MustCompile(`(?i)^(?:utm_\w+|ref|source|mc_\w+|redirect\w*|return\w*|next|continue|callback\w*|operation|from|lang|locale|hl)$`)
 )
 
 // token tells a one-time link from a site's plain login page: what it carries besides tracking (query and fragment,
