@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gooder24/matrix-gmail/internal/cleanup"
 	"github.com/Gooder24/matrix-gmail/internal/codes"
+	"github.com/Gooder24/matrix-gmail/internal/mail"
 	"github.com/Gooder24/matrix-gmail/internal/pyjson"
 )
 
@@ -60,6 +61,46 @@ func (b *Bridge) trash(body pyjson.Obj) (pyjson.Obj, error) {
 		missing = append(missing, gone...)
 	}
 	return pyjson.Obj{{K: "trashed", V: trashed}, {K: "missing", V: missing}}, nil
+}
+
+// unsubscribeHeaders reads how the sender of one mail (its archive id) offers unsubscribing, without changing the
+// mailbox: Weft's connector host does the unsubscribing itself (a one-click POST, or a mail through /send/<login>).
+func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
+	id, _ := body.Get("id").(string)
+	m := trashID.FindStringSubmatch(id)
+	if m == nil {
+		return nil, apiErr(400, "SK.KARCHI.INVALID_INPUT", "")
+	}
+	key := ""
+	b.accounts.mu.Lock()
+	for _, k := range b.accounts.keys {
+		email := str(b.accounts.logins[k], "email")
+		if archivePrefix(email) == id[:len("gmail:")+21] || archivePrefix(strings.ToLower(email)) == id[:len("gmail:")+21] {
+			key = k
+			break
+		}
+	}
+	b.accounts.mu.Unlock()
+	creds, ok := b.accounts.creds(key)
+	if key == "" || !ok {
+		return nil, apiErr(404, "SK.KARCHI.NO_LOGIN", "Tento účet tu už nie je.")
+	}
+	conn, err := b.WatchLogin(creds)
+	if err != nil {
+		return nil, apiErr(502, "SK.KARCHI.UNREACHABLE", "Gmail teraz neodpovedá.")
+	}
+	defer conn.Logout()
+	raw, found, err := cleanup.Headers(conn, m[1], "LIST-UNSUBSCRIBE", "LIST-UNSUBSCRIBE-POST")
+	if err != nil {
+		b.log("unsubscribe headers:", cleanup.Kind(err))
+		return nil, apiErr(502, "SK.KARCHI.UNREACHABLE", "Gmail teraz neodpovedá.")
+	}
+	if !found {
+		return nil, apiErr(404, "SK.KARCHI.NOT_FOUND", "Gmail tento mail už nemá.")
+	}
+	head := mail.Parse(raw)
+	return pyjson.Obj{{K: "login", V: key}, {K: "unsubscribe", V: head.Text("List-Unsubscribe", "")},
+		{K: "post", V: head.Text("List-Unsubscribe-Post", "")}}, nil
 }
 
 func (b *Bridge) trashIn(key string, creds codes.Creds, ids []string) (moved, gone []any, err error) {

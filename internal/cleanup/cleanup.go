@@ -405,3 +405,44 @@ func Lock(state string) (func(), bool, error) {
 	}
 	return func() { f.Close() }, true, nil
 }
+
+// Headers reads, without changing anything, the header fields (e.g. LIST-UNSUBSCRIBE) of the mail with this
+// X-GM-MSGID in All Mail (selected read-only). found is false when All Mail no longer has it.
+func Headers(conn Conn, msgid string, fields ...string) (raw []byte, found bool, err error) {
+	if msgid == "" || strings.Trim(msgid, "0123456789") != "" {
+		return nil, false, &Error{"ValueError", "not a Gmail message id"}
+	}
+	for _, f := range fields {
+		if f == "" || strings.Trim(strings.ToUpper(f), "ABCDEFGHIJKLMNOPQRSTUVWXYZ-") != "" {
+			return nil, false, &Error{"ValueError", "not a header name"}
+		}
+	}
+	source, err := Mailbox(conn, `\All`)
+	if err != nil {
+		return nil, false, err
+	}
+	if _, err := checked(conn.Select(source, true)); err != nil {
+		return nil, false, err
+	}
+	res, err := Must(conn, "UID SEARCH X-GM-MSGID "+msgid)
+	if err != nil {
+		return nil, false, err
+	}
+	var uids []string
+	if s := res.Of("SEARCH"); len(s) > 0 {
+		uids = strings.Fields(string(s[0].Text))
+	}
+	if len(uids) == 0 {
+		return nil, false, nil
+	}
+	rows, err := Must(conn, "UID FETCH "+uids[0]+" (BODY.PEEK[HEADER.FIELDS ("+strings.ToUpper(strings.Join(fields, " "))+")])")
+	if err != nil {
+		return nil, false, err
+	}
+	for _, it := range rows.Of("FETCH") {
+		if len(it.Lits) > 0 {
+			return it.Lits[0], true, nil
+		}
+	}
+	return []byte{}, true, nil
+}

@@ -29,6 +29,9 @@
 //	GET  /_matrix/provision/v3/codes/modes              {"modes": {"outlook:<address>": mode}}, the ones Karchi picked
 //	POST /_matrix/provision/v3/trash                    {"ids": [archive ids]}: those mails to Trash (never expunged);
 //	                                                    answers {"trashed": [...], "missing": [...]}
+//	POST /_matrix/provision/v3/unsubscribe/headers      {"id": archive id}: how its sender offers unsubscribing, read
+//	                                                    only: {"login", "unsubscribe", "post"} (List-Unsubscribe and
+//	                                                    List-Unsubscribe-Post as the mail has them); 404 when gone
 //	GET  /_matrix/provision/v3/push/key                 the Web Push (VAPID) public key
 //	POST /_matrix/provision/v3/push/subscribe           {"endpoint", "key"}: this device hears of "notify" codes
 //	POST /_matrix/provision/v3/push/unsubscribe         {"endpoint"}
@@ -529,6 +532,8 @@ func (b *Bridge) route(method string, parts []string, body pyjson.Obj, token str
 		return pyjson.Obj{{"seq", seq}, {"ttl", codes.TTL}, {"now", time.Now().UnixMilli()}, {"codes", b.accounts.shownCodes(items)}}, nil
 	case post && is(parts, "trash"):
 		return b.trash(body)
+	case post && is(parts, "unsubscribe", "headers"):
+		return b.unsubscribeHeaders(body)
 	case get && is(parts, "codes", "modes"):
 		// Outlook accounts' modes (a Gmail account's is in its login, whoami)
 		return pyjson.Obj{{"modes", b.accounts.OtherModes()}}, nil

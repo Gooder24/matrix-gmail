@@ -32,6 +32,9 @@ func (m *mailbox) Run(cmd string) (imapc.Result, error) {
 			return ok("SEARCH " + u)
 		}
 		return ok("SEARCH")
+	case strings.HasPrefix(cmd, "UID FETCH "):
+		return imapc.Result{Status: "OK", Items: []imapc.Item{{Text: []byte("* 1 FETCH (UID " + strings.Fields(cmd)[2] + " BODY[HEADER.FIELDS (LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST)] {10}"),
+			Lits: [][]byte{[]byte("List-Unsubscribe: <https://news.example/u?x=1>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\n")}}}}, nil
 	case strings.HasPrefix(cmd, "UID MOVE "):
 		m.moves = append(m.moves, strings.TrimPrefix(cmd, "UID MOVE "))
 		for k, u := range m.uids {
@@ -71,5 +74,28 @@ func TestTrash(t *testing.T) {
 	}
 	if _, _, err := Trash(box, []string{"gmail:x:1 OR ALL"}, func(pyjson.Obj) error { return nil }); err == nil {
 		t.Fatal("an id that is no number reached IMAP")
+	}
+}
+
+func TestHeaders(t *testing.T) {
+	box := &mailbox{uids: map[string]string{"1800000000000000001": "41"}}
+	raw, found, err := Headers(box, "1800000000000000001", "LIST-UNSUBSCRIBE", "LIST-UNSUBSCRIBE-POST")
+	if err != nil || !found || !strings.Contains(string(raw), "One-Click") {
+		t.Fatalf("raw %q found %v err %v", raw, found, err)
+	}
+	if len(box.readOnly) != 1 || !box.readOnly[0] {
+		t.Fatalf("All Mail was not selected read-only: %v", box.readOnly)
+	}
+	if _, found, err := Headers(box, "1700000000000000009", "LIST-UNSUBSCRIBE"); found || err != nil {
+		t.Fatalf("a mail All Mail lacks: found %v err %v", found, err)
+	}
+	if _, _, err := Headers(box, "1 OR ALL", "LIST-UNSUBSCRIBE"); err == nil {
+		t.Fatal("an id that is no number reached IMAP")
+	}
+	if _, _, err := Headers(box, "1", "X)] BODY[]"); err == nil {
+		t.Fatal("a field that is no header name reached IMAP")
+	}
+	if len(box.moves) != 0 {
+		t.Fatal("reading headers moved a mail")
 	}
 }
