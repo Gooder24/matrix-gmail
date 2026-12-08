@@ -36,7 +36,9 @@ The environment is the Python bridge's: `ADMIN_MXID`, `HOMESERVER`, `STATE_DIR`,
   once a mail is in one of their chats.
 * **Import:** All Mail newest first, in resumable batches per account (`UIDVALIDITY` and UID), drafts left out,
   attachments content-addressed under `archive/media/gmail/`. It only reads: `EXAMINE`, `UID SEARCH`, `UID FETCH`
-  with `BODY.PEEK[]`.
+  with `BODY.PEEK[]`. Each pass writes the archived mail no UID of All Mail is any more (deleted in Gmail: Trash, Spam)
+  into the archive's `mail_gone`, which Weft's lists leave out, and takes back what is there again (`gmail_uid` maps
+  UIDs to mail, asked once per UID with `X-GM-MSGID`).
 * **Cleanup:** Gmail's own `category:promotions` and `category:social` search moved to the special-use Trash with
   `UID MOVE`, never expunged, only for accounts a policy file names, every move written to an audit log first.
 

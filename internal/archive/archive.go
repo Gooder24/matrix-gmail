@@ -420,6 +420,9 @@ func (im *Importer) Collect(creds codes.Creds) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if err := SweepGone(im.DB, account, validity, uids, func(u []string) (map[string]string, error) { return msgIDs(conn, u) }, time.Now().UnixMilli()); err != nil {
+		return false, err
+	}
 	return len(remaining) > 100 || more, nil
 }
 
