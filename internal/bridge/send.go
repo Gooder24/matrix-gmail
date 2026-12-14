@@ -218,7 +218,7 @@ var (
 
 // replyHeaders are In-Reply-To and References for an answer in one of this account's threads, named by its archive
 // id (archive:gmail:<account hash>:<X-GM-THRID>, as the importer makes it), from the thread's newest mail that is not
-// a draft. Read-only: All Mail is examined, headers peeked.
+// a draft. Read-only: All Mail is examined (Trash when All Mail lacks the thread), headers peeked.
 func (b *Bridge) replyHeaders(creds codes.Creds, thread string) ([][2]string, error) {
 	m := threadRe.FindStringSubmatch(thread)
 	if m == nil {
@@ -246,16 +246,18 @@ func (b *Bridge) replyHeaders(creds codes.Creds, thread string) ([][2]string, er
 	if err != nil || list.Status == "BAD" {
 		return nil, down
 	}
-	box := ""
+	box, trash := "", ""
 	if list.Status == "OK" {
 		for _, it := range list.Of("LIST") {
 			if len(it.Lits) > 0 {
 				continue
 			}
 			row := listRe.FindSubmatch(it.Text)
-			if row != nil && hasFlag(string(row[1]), `\All`) {
+			if row != nil && hasFlag(string(row[1]), `\All`) && box == "" {
 				box = string(row[2])
-				break
+			}
+			if row != nil && hasFlag(string(row[1]), `\Trash`) && trash == "" {
+				trash = string(row[2])
 			}
 		}
 	}
@@ -270,13 +272,27 @@ func (b *Bridge) replyHeaders(creds codes.Creds, thread string) ([][2]string, er
 	if sel.Status != "OK" {
 		return nil, noAll
 	}
-	found, err := conn.Run("UID SEARCH X-GM-THRID " + m[2] + " NOT DRAFT")
-	if err != nil || found.Status == "BAD" {
-		return nil, down
+	search := func() ([]string, error) {
+		found, err := conn.Run("UID SEARCH X-GM-THRID " + m[2] + " NOT DRAFT")
+		if err != nil || found.Status == "BAD" {
+			return nil, down
+		}
+		if s := found.Of("SEARCH"); len(s) > 0 {
+			return strings.Fields(string(s[0].Text)), nil
+		}
+		return nil, nil
 	}
-	var uids []string
-	if s := found.Of("SEARCH"); len(s) > 0 {
-		uids = strings.Fields(string(s[0].Text))
+	uids, err := search()
+	if err != nil {
+		return nil, err
+	}
+	// A thread deleted in Gmail (or moved there by Weft's unsubscribe) is answered from Trash for the 30 days it keeps it.
+	if len(uids) == 0 && trash != "" && isASCII(trash) {
+		if sel, err := conn.Select(trash, true); err == nil && sel.Status == "OK" {
+			if uids, err = search(); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if len(uids) == 0 {
 		return nil, apiErr(404, "SK.KARCHI.NOT_FOUND", "Gmail toto vlákno už nemá (zmazané?). Napíš nový mail.")

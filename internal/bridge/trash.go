@@ -10,6 +10,7 @@ import (
 	"github.com/Gooder24/matrix-gmail/internal/codes"
 	"github.com/Gooder24/matrix-gmail/internal/mail"
 	"github.com/Gooder24/matrix-gmail/internal/pyjson"
+	"github.com/Gooder24/matrix-gmail/internal/pytext"
 )
 
 var trashID = regexp.MustCompile(`^gmail:[0-9a-f]{20}:([0-9]{1,20})$`)
@@ -91,7 +92,12 @@ func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
 		return nil, apiErr(502, "SK.KARCHI.UNREACHABLE", "Gmail teraz neodpovedá.")
 	}
 	defer conn.Logout()
-	raw, found, err := cleanup.Headers(conn, m[1], "LIST-UNSUBSCRIBE", "LIST-UNSUBSCRIBE-POST", "REPLY-TO")
+	// Unsubscribing reads only mail still in the mailbox; an answer ("trash": true) may go to one deleted meanwhile.
+	boxes := []string{`\All`}
+	if pytext.Truthy(body.Get("trash")) {
+		boxes = append(boxes, `\Trash`)
+	}
+	raw, found, err := cleanup.HeadersIn(conn, boxes, m[1], "LIST-UNSUBSCRIBE", "LIST-UNSUBSCRIBE-POST", "REPLY-TO")
 	if err != nil {
 		b.log("unsubscribe headers:", cleanup.Kind(err))
 		return nil, apiErr(502, "SK.KARCHI.UNREACHABLE", "Gmail teraz neodpovedá.")

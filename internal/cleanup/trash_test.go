@@ -8,15 +8,18 @@ import (
 	"github.com/Gooder24/matrix-gmail/internal/pyjson"
 )
 
-// mailbox is All Mail by X-GM-MSGID → UID; MOVE takes the UIDs out of it.
+// mailbox is All Mail by X-GM-MSGID → UID (trash: Trash's); MOVE takes the UIDs out of All Mail.
 type mailbox struct {
 	uids     map[string]string
+	trash    map[string]string
 	moves    []string
 	readOnly []bool
+	selected string
 }
 
 func (m *mailbox) Select(box string, readOnly bool) (imapc.Result, error) {
 	m.readOnly = append(m.readOnly, readOnly)
+	m.selected = box
 	return imapc.Result{Status: "OK"}, nil
 }
 
@@ -28,7 +31,11 @@ func (m *mailbox) Run(cmd string) (imapc.Result, error) {
 	case cmd == `LIST "" *`:
 		return ok(`LIST (\All) "/" "[Gmail]/All Mail"`, `LIST (\Trash) "/" "[Gmail]/Trash"`)
 	case strings.HasPrefix(cmd, "UID SEARCH X-GM-MSGID "):
-		if u, ok2 := m.uids[strings.TrimPrefix(cmd, "UID SEARCH X-GM-MSGID ")]; ok2 {
+		in := m.uids
+		if strings.Contains(m.selected, "Trash") {
+			in = m.trash
+		}
+		if u, ok2 := in[strings.TrimPrefix(cmd, "UID SEARCH X-GM-MSGID ")]; ok2 {
 			return ok("SEARCH " + u)
 		}
 		return ok("SEARCH")
@@ -88,6 +95,14 @@ func TestHeaders(t *testing.T) {
 	}
 	if _, found, err := Headers(box, "1700000000000000009", "LIST-UNSUBSCRIBE"); found || err != nil {
 		t.Fatalf("a mail All Mail lacks: found %v err %v", found, err)
+	}
+	// A mail in Trash only: Headers (unsubscribing) does not see it, HeadersIn with \Trash (an answer) does.
+	box.trash = map[string]string{"1700000000000000009": "7"}
+	if _, found, err := Headers(box, "1700000000000000009", "REPLY-TO"); found || err != nil {
+		t.Fatalf("Headers looked in Trash: found %v err %v", found, err)
+	}
+	if _, found, err := HeadersIn(box, []string{`\All`, `\Trash`}, "1700000000000000009", "REPLY-TO"); !found || err != nil || box.selected != `"[Gmail]/Trash"` {
+		t.Fatalf("a mail in Trash: found %v err %v selected %s", found, err, box.selected)
 	}
 	if _, _, err := Headers(box, "1 OR ALL", "LIST-UNSUBSCRIBE"); err == nil {
 		t.Fatal("an id that is no number reached IMAP")
