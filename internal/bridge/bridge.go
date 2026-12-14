@@ -29,9 +29,10 @@
 //	GET  /_matrix/provision/v3/codes/modes              {"modes": {"outlook:<address>": mode}}, the ones Karchi picked
 //	POST /_matrix/provision/v3/trash                    {"ids": [archive ids]}: those mails to Trash (never expunged);
 //	                                                    answers {"trashed": [...], "missing": [...]}
-//	POST /_matrix/provision/v3/unsubscribe/headers      {"id": archive id}: how its sender offers unsubscribing, read
-//	                                                    only: {"login", "unsubscribe", "post"} (List-Unsubscribe and
-//	                                                    List-Unsubscribe-Post as the mail has them); 404 when gone
+//	POST /_matrix/provision/v3/unsubscribe/headers      {"id": archive id}: how its sender offers unsubscribing and
+//	                                                    where an answer goes, read only: {"login", "unsubscribe",
+//	                                                    "post", "reply_to"} (List-Unsubscribe, List-Unsubscribe-Post
+//	                                                    and Reply-To as the mail has them); 404 when gone
 //	GET  /_matrix/provision/v3/push/key                 the Web Push (VAPID) public key
 //	POST /_matrix/provision/v3/push/subscribe           {"endpoint", "key"}: this device hears of "notify" codes
 //	POST /_matrix/provision/v3/push/unsubscribe         {"endpoint"}

@@ -63,8 +63,9 @@ func (b *Bridge) trash(body pyjson.Obj) (pyjson.Obj, error) {
 	return pyjson.Obj{{K: "trashed", V: trashed}, {K: "missing", V: missing}}, nil
 }
 
-// unsubscribeHeaders reads how the sender of one mail (its archive id) offers unsubscribing, without changing the
-// mailbox: Weft's connector host does the unsubscribing itself (a one-click POST, or a mail through /send/<login>).
+// unsubscribeHeaders reads how the sender of one mail (its archive id) offers unsubscribing, and where an answer to it
+// goes (Reply-To), without changing the mailbox: Weft's connector host does the unsubscribing itself (a one-click POST,
+// or a mail through /send/<login>) and answers a platform's mail that takes replies (YC Co-Founder Matching).
 func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
 	id, _ := body.Get("id").(string)
 	m := trashID.FindStringSubmatch(id)
@@ -90,7 +91,7 @@ func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
 		return nil, apiErr(502, "SK.KARCHI.UNREACHABLE", "Gmail teraz neodpovedá.")
 	}
 	defer conn.Logout()
-	raw, found, err := cleanup.Headers(conn, m[1], "LIST-UNSUBSCRIBE", "LIST-UNSUBSCRIBE-POST")
+	raw, found, err := cleanup.Headers(conn, m[1], "LIST-UNSUBSCRIBE", "LIST-UNSUBSCRIBE-POST", "REPLY-TO")
 	if err != nil {
 		b.log("unsubscribe headers:", cleanup.Kind(err))
 		return nil, apiErr(502, "SK.KARCHI.UNREACHABLE", "Gmail teraz neodpovedá.")
@@ -100,7 +101,7 @@ func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
 	}
 	head := mail.Parse(raw)
 	return pyjson.Obj{{K: "login", V: key}, {K: "unsubscribe", V: head.Text("List-Unsubscribe", "")},
-		{K: "post", V: head.Text("List-Unsubscribe-Post", "")}}, nil
+		{K: "post", V: head.Text("List-Unsubscribe-Post", "")}, {K: "reply_to", V: head.Text("Reply-To", "")}}, nil
 }
 
 func (b *Bridge) trashIn(key string, creds codes.Creds, ids []string) (moved, gone []any, err error) {
