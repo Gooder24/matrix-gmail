@@ -29,6 +29,10 @@
 //	GET  /_matrix/provision/v3/codes/modes              {"modes": {"outlook:<address>": mode}}, the ones Karchi picked
 //	POST /_matrix/provision/v3/trash                    {"ids": [archive ids]}: those mails to Trash (never expunged);
 //	                                                    answers {"trashed": [...], "missing": [...]}
+//	POST /_matrix/provision/v3/forward                  {"id": archive id, "to": addresses}: that mail sent on whole,
+//	                                                    from the account it came to; 404 when Gmail has it no more,
+//	                                                    413 over 25 MB, errcode SK.KARCHI.MAYBE_SENT when Gmail took it
+//	                                                    but never answered (do not send it again)
 //	POST /_matrix/provision/v3/unsubscribe/headers      {"id": archive id, "trash"?: true}: how its sender offers
 //	                                                    unsubscribing and where an answer goes, read only: {"login",
 //	                                                    "unsubscribe", "post", "reply_to"} (List-Unsubscribe,
@@ -534,6 +538,8 @@ func (b *Bridge) route(method string, parts []string, body pyjson.Obj, token str
 		return pyjson.Obj{{"seq", seq}, {"ttl", codes.TTL}, {"now", time.Now().UnixMilli()}, {"codes", b.accounts.shownCodes(items)}}, nil
 	case post && is(parts, "trash"):
 		return b.trash(body)
+	case post && is(parts, "forward"):
+		return b.forward(body)
 	case post && is(parts, "unsubscribe", "headers"):
 		return b.unsubscribeHeaders(body)
 	case get && is(parts, "codes", "modes"):

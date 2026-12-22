@@ -39,6 +39,8 @@ func (m *mailbox) Run(cmd string) (imapc.Result, error) {
 			return ok("SEARCH " + u)
 		}
 		return ok("SEARCH")
+	case strings.HasPrefix(cmd, "UID FETCH ") && strings.HasSuffix(cmd, " (RFC822.SIZE)"):
+		return ok("FETCH (UID " + strings.Fields(cmd)[2] + " RFC822.SIZE 100)")
 	case strings.HasPrefix(cmd, "UID FETCH "):
 		return imapc.Result{Status: "OK", Items: []imapc.Item{{Text: []byte("* 1 FETCH (UID " + strings.Fields(cmd)[2] + " BODY[HEADER.FIELDS (LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST)] {10}"),
 			Lits: [][]byte{[]byte("List-Unsubscribe: <https://news.example/u?x=1>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\n")}}}}, nil
@@ -103,6 +105,15 @@ func TestHeaders(t *testing.T) {
 	}
 	if _, found, err := HeadersIn(box, []string{`\All`, `\Trash`}, "1700000000000000009", "REPLY-TO"); !found || err != nil || box.selected != `"[Gmail]/Trash"` {
 		t.Fatalf("a mail in Trash: found %v err %v selected %s", found, err, box.selected)
+	}
+	if raw, found, err := RawIn(box, []string{`\All`, `\Trash`}, "1700000000000000009", 1000); !found || err != nil || len(raw) == 0 {
+		t.Fatalf("a mail whole: raw %q found %v err %v", raw, found, err)
+	}
+	if raw, found, err := RawIn(box, []string{`\All`}, "1800000000000000001", 10); !found || err != nil || raw != nil {
+		t.Fatalf("a mail over the limit: raw %q found %v err %v", raw, found, err)
+	}
+	if _, found, _ := RawIn(box, []string{`\All`}, "1600000000000000009", 1000); found {
+		t.Fatal("a mail nobody has was found")
 	}
 	if _, _, err := Headers(box, "1 OR ALL", "LIST-UNSUBSCRIBE"); err == nil {
 		t.Fatal("an id that is no number reached IMAP")

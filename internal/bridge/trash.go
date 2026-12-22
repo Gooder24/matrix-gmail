@@ -73,18 +73,8 @@ func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
 	if m == nil {
 		return nil, apiErr(400, "SK.KARCHI.INVALID_INPUT", "")
 	}
-	key := ""
-	b.accounts.mu.Lock()
-	for _, k := range b.accounts.keys {
-		email := str(b.accounts.logins[k], "email")
-		if archivePrefix(email) == id[:len("gmail:")+21] || archivePrefix(strings.ToLower(email)) == id[:len("gmail:")+21] {
-			key = k
-			break
-		}
-	}
-	b.accounts.mu.Unlock()
-	creds, ok := b.accounts.creds(key)
-	if key == "" || !ok {
+	key, creds, ok := b.accountOf(id)
+	if !ok {
 		return nil, apiErr(404, "SK.KARCHI.NO_LOGIN", "Tento účet tu už nie je.")
 	}
 	conn, err := b.WatchLogin(creds)
@@ -108,6 +98,25 @@ func (b *Bridge) unsubscribeHeaders(body pyjson.Obj) (pyjson.Obj, error) {
 	head := mail.Parse(raw)
 	return pyjson.Obj{{K: "login", V: key}, {K: "unsubscribe", V: head.Text("List-Unsubscribe", "")},
 		{K: "post", V: head.Text("List-Unsubscribe-Post", "")}, {K: "reply_to", V: head.Text("Reply-To", "")}}, nil
+}
+
+// accountOf is the login whose archive ids start as id (gmail:<account>:…) does.
+func (b *Bridge) accountOf(id string) (key string, creds codes.Creds, ok bool) {
+	prefix := id[:len("gmail:")+21]
+	b.accounts.mu.Lock()
+	for _, k := range b.accounts.keys {
+		email := str(b.accounts.logins[k], "email")
+		if archivePrefix(email) == prefix || archivePrefix(strings.ToLower(email)) == prefix {
+			key = k
+			break
+		}
+	}
+	b.accounts.mu.Unlock()
+	if key == "" {
+		return "", creds, false
+	}
+	creds, ok = b.accounts.creds(key)
+	return key, creds, ok
 }
 
 func (b *Bridge) trashIn(key string, creds codes.Creds, ids []string) (moved, gone []any, err error) {

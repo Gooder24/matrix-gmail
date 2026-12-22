@@ -39,6 +39,7 @@ const (
 	maxAttachBytes = maxMailBytes * 3 / 4
 	tooLarge       = "Prílohy sú spolu väčšie ako 18 MB, Gmail ich neprijme."
 	sendDown       = "Gmail neodpovedá, mail neodišiel. Skús to o chvíľu."
+	maybeSent      = "SK.KARCHI.MAYBE_SENT"
 	sendRefused    = "Gmail neprijal prihlásenie. Pripoj účet znova v Nastaveniach."
 )
 
@@ -631,7 +632,7 @@ func (b *Bridge) sendMail(creds codes.Creds, m *outMail) error {
 		if errors.As(err, &te) {
 			return apiErr(400, "SK.KARCHI.REFUSED", "Gmail mail odmietol: "+pytext.Runes(te.Msg, 200))
 		}
-		return down
+		return apiErr(504, maybeSent, sendDown) // the whole mail was handed over: it may have gone
 	}
 	_ = c.Quit()
 	if len(refused) > 0 {

@@ -34,6 +34,9 @@ The environment is the Python bridge's: `ADMIN_MXID`, `HOMESERVER`, `STATE_DIR`,
 * **Trash on request:** `POST /_matrix/provision/v3/trash` `{"ids": [archive ids]}` moves those mails from All Mail to
   Trash (`UID SEARCH X-GM-MSGID`, `UID MOVE`, never expunged, audited like the cleanup); Weft's connectors ask for it
   once a mail is in one of their chats.
+* **Forwarding on request:** `POST /_matrix/provision/v3/forward` `{"id": archive id, "to": addresses}` sends one mail on
+  from the account it came to: a short note who wrote it and when, then the mail's own content as it came (HTML,
+  pictures, files), marked `Auto-Submitted`. Weft's automatic forwarding asks for it.
 * **Import:** All Mail newest first, in resumable batches per account (`UIDVALIDITY` and UID), drafts left out,
   attachments content-addressed under `archive/media/gmail/`. It only reads: `EXAMINE`, `UID SEARCH`, `UID FETCH`
   with `BODY.PEEK[]`. Each pass writes the archived mail no UID of All Mail is any more (deleted in Gmail: Trash, Spam)

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -415,43 +416,78 @@ func Headers(conn Conn, msgid string, fields ...string) (raw []byte, found bool,
 // HeadersIn is Headers looking in each special-use mailbox of flags in turn, e.g. \All then \Trash: a mail deleted
 // in Gmail still has its Reply-To for the 30 days Trash keeps it.
 func HeadersIn(conn Conn, flags []string, msgid string, fields ...string) (raw []byte, found bool, err error) {
-	if msgid == "" || strings.Trim(msgid, "0123456789") != "" {
-		return nil, false, &Error{"ValueError", "not a Gmail message id"}
-	}
 	for _, f := range fields {
 		if f == "" || strings.Trim(strings.ToUpper(f), "ABCDEFGHIJKLMNOPQRSTUVWXYZ-") != "" {
 			return nil, false, &Error{"ValueError", "not a header name"}
 		}
 	}
+	uid, err := findIn(conn, flags, msgid)
+	if uid == "" || err != nil {
+		return nil, false, err
+	}
+	raw, err = peek(conn, uid, "BODY.PEEK[HEADER.FIELDS ("+strings.ToUpper(strings.Join(fields, " "))+")]")
+	return raw, err == nil, err
+}
+
+// RawIn is one mail whole as it came, read only, looked for as in HeadersIn. One larger than max is not downloaded:
+// found, with raw nil.
+func RawIn(conn Conn, flags []string, msgid string, max int) (raw []byte, found bool, err error) {
+	uid, err := findIn(conn, flags, msgid)
+	if uid == "" || err != nil {
+		return nil, false, err
+	}
+	res, err := Must(conn, "UID FETCH "+uid+" (RFC822.SIZE)")
+	if err != nil {
+		return nil, false, err
+	}
+	for _, it := range res.Of("FETCH") {
+		if m := sizeRe.FindSubmatch(it.Text); m != nil {
+			if n, err := strconv.Atoi(string(m[1])); err != nil || n > max {
+				return nil, true, nil
+			}
+		}
+	}
+	raw, err = peek(conn, uid, "BODY.PEEK[]")
+	return raw, err == nil, err
+}
+
+var sizeRe = regexp.MustCompile(`RFC822\.SIZE (\d+)`)
+
+// findIn is the UID of a mail in the first of flags' mailboxes that has it, which stays selected (read only); "" in none.
+func findIn(conn Conn, flags []string, msgid string) (string, error) {
+	if msgid == "" || strings.Trim(msgid, "0123456789") != "" {
+		return "", &Error{"ValueError", "not a Gmail message id"}
+	}
 	for _, flag := range flags {
 		source, err := Mailbox(conn, flag)
 		if err != nil {
-			return nil, false, err
+			return "", err
 		}
 		if _, err := checked(conn.Select(source, true)); err != nil {
-			return nil, false, err
+			return "", err
 		}
 		res, err := Must(conn, "UID SEARCH X-GM-MSGID "+msgid)
 		if err != nil {
-			return nil, false, err
+			return "", err
 		}
-		var uids []string
 		if s := res.Of("SEARCH"); len(s) > 0 {
-			uids = strings.Fields(string(s[0].Text))
-		}
-		if len(uids) == 0 {
-			continue
-		}
-		rows, err := Must(conn, "UID FETCH "+uids[0]+" (BODY.PEEK[HEADER.FIELDS ("+strings.ToUpper(strings.Join(fields, " "))+")])")
-		if err != nil {
-			return nil, false, err
-		}
-		for _, it := range rows.Of("FETCH") {
-			if len(it.Lits) > 0 {
-				return it.Lits[0], true, nil
+			if uids := strings.Fields(string(s[0].Text)); len(uids) > 0 {
+				return uids[0], nil
 			}
 		}
-		return []byte{}, true, nil
 	}
-	return nil, false, nil
+	return "", nil
+}
+
+func peek(conn Conn, uid, what string) ([]byte, error) {
+	rows, err := Must(conn, "UID FETCH "+uid+" ("+what+")")
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range rows.Of("FETCH") {
+		if len(it.Lits) > 0 {
+			return it.Lits[0], nil
+		}
+	}
+	return []byte{}, nil
 }
